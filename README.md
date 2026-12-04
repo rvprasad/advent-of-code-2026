@@ -10,7 +10,7 @@ Unless a folder-specific README.md file contain specific instructions, use the
 following commands inside the folder to execute the solution.
 
 - [Clojure (v1.12.7.1681)](https://clojure.org): `clj -M -m dayX <filename>`  
-- [Kotlin (v2.4.21)](https://kotlinlang.org): `kotlin dayX.kts <filename>` 
+- [Kotlin (v2.5.0)](https://kotlinlang.org): `kotlinr dayX.kts <filename>` 
 
 
 ## Attribution
