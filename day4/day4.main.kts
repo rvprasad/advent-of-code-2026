@@ -3,18 +3,20 @@ import java.io.File
 
 fun readBarcodes(filename: String) = File(filename).readLines()
 
-fun isUniform(insts: Set<Char>): Boolean {
-    val len = insts.count()
-    return len == 1 || (len == 2 && insts.contains('?'))
+fun Set<Char>.isUniform(): Boolean {
+    val len = count()
+    return len == 1 || (len == 2 && contains('?'))
 }
 
 fun canFold(
     barcode: String,
     span: Int,
-) = barcode
-    .withIndex()
-    .groupBy({ it.index % span }, { it.value })
-    .all { isUniform(it.value.toSet()) }
+) = (0..span).all { s ->
+        barcode
+            .filterIndexed { idx, _ -> (idx - s) % span == 0 }
+            .toSet()
+            .isUniform()
+    }
 
 fun countMinNumOfInstructions(barcode: String) =
     (1..(barcode.count() + 1))
