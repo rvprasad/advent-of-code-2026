@@ -15,7 +15,7 @@ fun readGrid(filename: String) =
         }.groupBy({ it.first }, { it.second })
         .mapValues { it.value.toSet() }
 
-fun getAnEdge(grid: Grid): List<String> {
+fun findAnEdge(grid: Grid): List<String> {
     val corners = grid.keys.filter { grid.getValue(it).count() == 2 }.toSet()
 
     fun helper(
@@ -57,7 +57,7 @@ fun getCoordinateMap(grid: Grid): CoordinateMap {
         return if (nextEdge.isEmpty()) nextCoords else helper(nextEdge, nextCoords, row + 1, nextSeen)
     }
 
-    return helper(getAnEdge(grid), emptyMap(), 0, emptySet())
+    return helper(findAnEdge(grid), emptyMap(), 0, emptySet())
 }
 
 fun solve1(coords: CoordinateMap) =
@@ -85,12 +85,12 @@ fun solve2(
 
     fun rotate(coords: CoordinateMap) = coords.mapValues { Coordinate(it.value.second, -it.value.first) }
 
-    val trgDiffs = diffAnchors(targetCoords)
+    val targetDiffs = diffAnchors(targetCoords)
     val transformedCoords =
         generateSequence(coords, ::rotate)
             .take(4)
             .flatMap { listOf(it, flip(it)) }
-            .first { trgDiffs == diffAnchors(it) }
+            .first { diffAnchors(it) == targetDiffs }
     [val rd, val cd] = diffCoords(targetCoords.getValue("1"), transformedCoords.getValue("1"))
     [val r, val c] = transformedCoords.getValue(node)
     return Pair(r + rd, c + cd)
