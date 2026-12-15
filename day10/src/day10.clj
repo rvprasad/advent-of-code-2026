@@ -1,8 +1,5 @@
 (ns day10
-  (:require
-   [clojure.pprint :as prn]
-   [clojure.set :as set]
-   [clojure.string :as str]))
+  (:require [clojure.string :as str]))
 
 (defn- read-grids [f]
   (let [process-row #(map-indexed (fn [c e] [[%1 c] e]) %2)
@@ -17,10 +14,8 @@
          (remove empty?)
          vec)))
 
-(defn- spy [a b] (do (println a) (prn/pprint b) b))
-
 (defn- neighbors-of1 [[r c] grid]
-  (filter #(contains? #{\S \.} (grid %))
+  (filter #(not= \# (grid %))
           [[(dec r) c] [(inc r) c] [r (dec c)] [r (inc c)]]))
 
 (defn- update-distances [distances nodes dist]
@@ -29,7 +24,6 @@
 (defn- bfs [grid currs distances dist]
   (let [succs (->> currs
                    (mapcat #(neighbors-of1 % grid))
-                   (filter #(contains? #{\S \.} (grid %)))
                    (remove #(contains? distances %)))]
     (if (empty? succs)
       distances
@@ -38,10 +32,10 @@
 (defn- find-cells [c grid] (map first (filter #(= (second %) c) grid)))
 
 (defn- solver1 [grid]
-  (let [starts (find-cells \@ grid)
+  (let [starts (find-cells \S grid)
         init-distances (into {} (zipmap starts (repeat 0)))
-        distances (bfs grid starts {} 1)]
-    (reduce + (map distances (find-cells \S grid)))))
+        distances (bfs grid starts init-distances 1)]
+    (reduce + (map distances (find-cells \@ grid)))))
 
 (defn- neighbors-of2 [state grid]
   (->> [[(- 1) 0] [1 0] [0 (- 1)] [0 1]]
@@ -51,19 +45,44 @@
        (map #(map (fn [[oc nc]] (if (= \# (grid nc)) oc nc)) %))
        set))
 
+(defn- priority-q-get [pq]
+  (let [[p mins] (first pq)
+        e (first mins)]
+    (if (= 1 (count mins))
+      [e (dissoc pq p)]
+      [e (assoc pq p (disj mins e))])))
+
+(defn- priority-q-add [pq e p old-p]
+  (let [pq1 (assoc pq p (conj (pq p #{}) e))]
+    (if (contains? pq1 old-p)
+      (assoc pq1 old-p (disj (pq1 old-p) e))
+      pq1)))
+
+(defn- update-g-and-f [curr succs open g f h maxx]
+  (let [new-g-s (inc (g curr))]
+    (->> succs
+         (filter #(< new-g-s (g % maxx)))
+         (reduce
+          (fn [[g f open] s]
+            (let [new-f (assoc f s (+ new-g-s (h s)))]
+              [(assoc g s new-g-s)
+               new-f
+               (priority-q-add open s (new-f s) (f s))]))
+          [g f open]))))
+
 (defn- solver2 [grid]
-  (let [start (vec (sort (find-cells \@ grid)))
-        shelters (vec (sort (filter #(= \S (grid %)) (keys grid))))]
-    (loop [currs [start] seen #{} dist 1]
-      (let [succs (->> currs
-                       (mapcat #(neighbors-of2 % grid))
-                       (remove #(contains? seen %))
-                       set)]
-        (if (zero? (rem dist 5)) (println (count succs) (count seen) dist))
-        (if (some #(= shelters %) succs)
-          (do (println "Found!" dist) 
-              dist)
-          (recur succs (set/union seen succs) (inc dist)))))))
+  (let [shelters (vec (sort (filter #(= \S (grid %)) (keys grid))))
+        cell-2-distance (bfs grid shelters (into {} (zipmap shelters (repeat 0))) 1)
+        maxx (count grid)
+        h (fn [c] (apply max (map cell-2-distance c)))
+        start (vec (sort (find-cells \@ grid)))]
+    (loop [open1 (sorted-map (h start) #{start}) g {start 0} f {start (h start)}]
+      (let [[curr open2] (priority-q-get open1)
+            succs (neighbors-of2 curr grid)
+            [new-g new-f open3] (update-g-and-f curr succs open2 g f h maxx)]
+        (if (= curr shelters)
+          (g curr)
+          (recur open3 new-g new-f))))))
 
 (defn -main [filename]
   (let [grids (read-grids filename)
