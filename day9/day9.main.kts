@@ -1,7 +1,10 @@
+@file:DependsOn("org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm:0.5.2")
+
 import java.io.File
+import kotlinx.collections.immutable.*
 
 typealias Cell = Pair<Int, Int>
-typealias Board = Map<Cell, Tile>
+typealias Board = PersistentMap<Cell, Tile>
 typealias Neighbors = Map<Direction, Tile>
 typealias Traces = Map<Cell, Cell>
 
@@ -24,7 +27,7 @@ fun readBoard(filename: String) =
                 Pair(Pair(r, c), Tile.entries.find { it.c == e } ?: Tile.Obstacle)
             }
         }
-        .toMap()
+        .toMap().toPersistentMap()
 
 fun calculateTime(board: Board) =
     board
