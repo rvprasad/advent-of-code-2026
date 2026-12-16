@@ -1,5 +1,5 @@
 import java.io.File
-import java.util.PriorityQueue
+import java.util.TreeMap
 
 typealias Node = Pair<Int, Int>
 typealias Node2Distance = Map<Node, Int>
@@ -43,14 +43,34 @@ fun solver1(graph: Graph): Long {
         .toLong()
 }
 
+class CustomPriorityQueue<K> {
+    val container = TreeMap<Int, MutableSet<K>>()
+
+    fun offer(o: K, priority: Int, oldPriority: Int) {
+        container[oldPriority]?.let {
+            if (it.remove(o) && it.isEmpty())
+                container.remove(oldPriority)
+        }
+        container.getOrPut(priority) { mutableSetOf() }.add(o)
+    }
+
+    fun poll(): K {
+        val tmp = container.firstEntry()
+        val value = tmp.value
+        return value.first { true }.also {
+            value.remove(it)
+            if (value.isEmpty()) container.remove(tmp.key)
+        }
+    }
+}
+
 fun solver2(graph: Graph): Int {
     fun neighborsOf(node: FatNode) =
-        (listOf(-1, 1).map { rd ->
-            node.map { [r, c] -> Pair(Pair(r, c), Pair(r + rd, c)) }
-        } + listOf(-1, 1).map { cd ->
-            node.map { [r, c] -> Pair(Pair(r, c), Pair(r, c + cd)) }
-        }).map {
-            it.map { [oc, nc] -> if (graph.containsKey(nc)) nc else oc }.toSet()
+        listOf(Pair(-1, 0), Pair(1, 0), Pair(0, 1), Pair(0, -1)).map { [rd, cd] ->
+            node.map { old ->
+                val new = Pair(old.first + rd, old.second + cd)
+                if (graph.containsKey(new)) new else old
+            }.toSet()
         }.distinct()
 
     val shelters = graph.filter { it.value.first == 'S' }.keys
@@ -60,18 +80,19 @@ fun solver2(graph: Graph): Int {
     val start = graph.filter { it.value.first == '@' }.keys
     val f = mutableMapOf(start to h(start))
     val g = mutableMapOf(start to 0)
-    val open = PriorityQueue<Set<Node>> { a, b -> f.getOrDefault(a, maxx) - f.getOrDefault(b, maxx) }
+    val open = CustomPriorityQueue<Set<Node>>()
     var curr: FatNode
 
-    open.offer(start)
+    open.offer(start, f[start]!!, 0)
     do {
         curr = open.poll()
         val newGOfS = g[curr]!! + 1
         for (s in neighborsOf(curr)) {
             if (newGOfS < g.getOrDefault(s, maxx)) {
+                val oldFOfS = f.getOrDefault(s, maxx)
                 f[s] = g[curr]!! + h(s)
                 g[s] = newGOfS
-                open.offer(s)
+                open.offer(s, f[s]!!, oldFOfS)
             }
         }
     } while (curr != shelters)

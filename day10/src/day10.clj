@@ -40,10 +40,11 @@
 (defn- neighbors-of2 [state grid]
   (->> [[(- 1) 0] [1 0] [0 (- 1)] [0 1]]
        (map (fn [[rd cd]]
-              (map (fn [[r c]]
-                     [[r c] [(+ r rd) (+ c cd)]]) state)))
-       (map #(map (fn [[oc nc]] (if (= \# (grid nc)) oc nc)) %))
-       set))
+              (map (fn [[r c :as n]]
+                     (let [new-n [(+ r rd) (+ c cd)]]
+                       (if (= \# (grid new-n)) n new-n)))
+                   state)))
+       distinct))
 
 (defn- priority-q-get [pq]
   (let [[p mins] (first pq)
