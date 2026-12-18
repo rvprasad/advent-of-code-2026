@@ -35,33 +35,31 @@
             init
             program)))
 
-(defn- spy [a b] (do (println a b) b))
-
 (defn- solve2 [program result]
-  (letfn [(math-op [mop op1 op2 [a b]]
+  (letfn [(math-op [mop opd1 opd2 [a b]]
             (case mop
-              "+" [(- a op2) (- b op2)]
-              "-" [(- op1 b) (- op1 a)]))
+              "+" [(- a opd2) (- b opd2)]
+              "-" [(- opd1 b) (- opd1 a)]))
           (lt-op [d [a b]]
-            (let [dec-d (dec d)]
+            (let [d-1 (dec d)]
               (cond
                 (< b d) [a b]
-                (< dec-d a) []
-                :else [a (min b dec-d)])))
+                (< d-1 a) []
+                :else [a (min b d-1)])))
           (gt-op [d [a b]]
-            (let [inc-d (inc d)]
+            (let [d+1 (inc d)]
               (cond
                 (< d a) [a b]
-                (< b inc-d) []
-                :else [(max a inc-d) b])))
-          (process [op op1 op2 cop op3 interval]
-            (let [int1 (math-op op op1 op2 interval)]
+                (< b d+1) []
+                :else [(max a d+1) b])))
+          (process [op opd1 opd2 cop copd interval]
+            (let [int1 (math-op op opd1 opd2 interval)]
               (->> (case cop
                      nil [int1]
-                     "<" [(lt-op op3 int1) (gt-op (dec op3) interval)]
-                     ">" [(gt-op op3 int1) (lt-op (inc op3) interval)])
+                     "<" [(lt-op copd int1) (gt-op (dec copd) interval)]
+                     ">" [(gt-op copd int1) (lt-op (inc copd) interval)])
                    (remove empty?))))
-          (minimize [intervals]
+          (shrink [intervals]
             (reduce (fn [[hd & tl :as acc] e]
                       (if (nil? hd)
                         [e]
@@ -74,7 +72,7 @@
          (reduce (fn [acc [op1 op op2 cop op3]]
                    (->> acc
                         (mapcat #(process op op1 op2 cop op3 %))
-                        minimize))
+                        shrink))
                  [[result result]])
          (map (fn [[a b]] (inc (- b a))))
          (reduce +))))
