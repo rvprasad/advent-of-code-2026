@@ -47,11 +47,11 @@
        distinct))
 
 (defn- priority-q-get [pq]
-  (let [[p mins] (first pq)
-        e (first mins)]
-    (if (= 1 (count mins))
+  (let [[p elements] (first pq)
+        e (first elements)]
+    (if (<= (count elements) 1)
       [e (dissoc pq p)]
-      [e (assoc pq p (disj mins e))])))
+      [e (assoc pq p (disj elements e))])))
 
 (defn- priority-q-add [pq e p old-p]
   (let [pq1 (assoc pq p (conj (pq p #{}) e))]
@@ -60,20 +60,21 @@
       pq1)))
 
 (defn- update-g-and-f [curr succs open g f h maxx]
-  (let [new-g-s (inc (g curr))]
-    (->> succs
-         (filter #(< new-g-s (g % maxx)))
-         (reduce
-          (fn [[g f open] s]
-            (let [new-f (assoc f s (+ new-g-s (h s)))]
-              [(assoc g s new-g-s)
-               new-f
-               (priority-q-add open s (new-f s) (f s))]))
-          [g f open]))))
+  (let [new-g-s (inc (g curr))
+        affected (filter #(< new-g-s (g % maxx)) succs)]
+    (if (empty? affected)
+      [g f open]
+      (let [new-f (apply assoc f (interleave affected
+                                             (map #(+ new-g-s (h %)) affected)))]
+        [(apply assoc g (interleave affected (repeat new-g-s)))
+         new-f
+         (reduce #(priority-q-add %1 %2 (new-f %2) (f %2)) open affected)]))))
 
 (defn- solver2 [grid]
   (let [shelters (vec (sort (filter #(= \S (grid %)) (keys grid))))
-        cell-2-distance (bfs grid shelters (into {} (zipmap shelters (repeat 0))) 1)
+        cell-2-distance (bfs grid 
+                             shelters 
+                             (into {} (zipmap shelters (repeat 0))) 1)
         maxx (count grid)
         h (fn [c] (apply max (map cell-2-distance c)))
         start (vec (sort (find-cells \@ grid)))]

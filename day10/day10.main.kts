@@ -44,22 +44,20 @@ fun solver1(graph: Graph): Long {
 }
 
 class CustomPriorityQueue<K> {
-    val container = TreeMap<Int, MutableSet<K>>()
+    val container = TreeMap<Int, MutableList<K>>()
 
     fun offer(o: K, priority: Int, oldPriority: Int) {
         container[oldPriority]?.let {
             if (it.remove(o) && it.isEmpty())
                 container.remove(oldPriority)
         }
-        container.getOrPut(priority) { mutableSetOf() }.add(o)
+        container.getOrPut(priority) { mutableListOf() }.add(0, o)
     }
 
     fun poll(): K {
-        val tmp = container.firstEntry()
-        val value = tmp.value
-        return value.first { true }.also {
-            value.remove(it)
-            if (value.isEmpty()) container.remove(tmp.key)
+        [val key, val value] = container.firstEntry()
+        return value.removeFirst().also {
+            if (value.isEmpty()) container.remove(key)
         }
     }
 }
@@ -78,23 +76,23 @@ fun solver2(graph: Graph): Int {
     val maxx = graph.count()
     val h = { c: FatNode -> c.map { cell2Distance[it]!! }.max() }
     val start = graph.filter { it.value.first == '@' }.keys
-    val f = mutableMapOf(start to h(start))
-    val g = mutableMapOf(start to 0)
-    val open = CustomPriorityQueue<Set<Node>>()
+    val f = mutableMapOf(start to h(start)).withDefault { maxx }
+    val g = mutableMapOf(start to 0).withDefault { maxx }
+    val open = CustomPriorityQueue<FatNode>()
     var curr: FatNode
 
     open.offer(start, f[start]!!, 0)
     do {
         curr = open.poll()
-        val newGOfS = g[curr]!! + 1
-        for (s in neighborsOf(curr)) {
-            if (newGOfS < g.getOrDefault(s, maxx)) {
-                val oldFOfS = f.getOrDefault(s, maxx)
-                f[s] = g[curr]!! + h(s)
+        val gOfCurr = g[curr]!!
+        val newGOfS = gOfCurr + 1
+        neighborsOf(curr).filter { newGOfS < g.getValue(it) && it != curr }
+            .forEach { s ->
+                val newFOfS = newGOfS + h(s)
+                open.offer(s, newFOfS, f.getValue(s))
+                f[s] = newFOfS
                 g[s] = newGOfS
-                open.offer(s, f[s]!!, oldFOfS)
             }
-        }
     } while (curr != shelters)
 
     return g[curr]!!

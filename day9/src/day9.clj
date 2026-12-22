@@ -140,17 +140,17 @@
              (map (fn [[f t]] [(conj board f) t])))))
     (if (is-free? (board curr)) [] [[board traces]])))
 
-(defn- solve2-2 [board]
-  (let [board1 (solve1 board)
-        width (inc (apply max (map first (keys board1))))]
+(defn- solve2 [board]
+  (let [width (inc (apply max (map first (keys board))))]
     (->> (for [r (range width) c (range width)] [r c])
          (reduce (fn [acc cell] 
                    (mapcat (fn [[b t]] (extend-board b t cell)) acc))
-                 [[board1 (calculate-traces-in board1)]])
+                 [[board (calculate-traces-in board)]])
          (filter #(empty? (second %)))
          ffirst)))
 
 (defn -main [filename]
-  (let [board (read-board filename)]
-    (println (calculate-time (solve1 board)))
-    (println (calculate-time (solve2-2 board)))))
+  (let [board (read-board filename)
+        board1 (solve1 board)]
+    (println (calculate-time board1))
+    (println (calculate-time (solve2 board1)))))

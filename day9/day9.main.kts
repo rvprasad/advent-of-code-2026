@@ -226,15 +226,15 @@ fun extendBoardAt(board: Board, traces: Traces, cell: Cell): List<Pair<Board, Tr
 }
 
 fun solve2(board: Board): Board {
-    val board1 = solve1(board)
-    val width = board1.keys.map { it.first }.max()
+    val width = board.keys.map { it.first }.max()
     return (0..width).flatMap { r ->
         (0..width).map { c -> Cell(r, c) }
-    }.fold(listOf(Pair(board1, calculatesTracesIn(board1)))) { acc, cell ->
+    }.fold(listOf(Pair(board, calculatesTracesIn(board1)))) { acc, cell ->
         acc.flatMap { [b, t] -> extendBoardAt(b, t, cell) }
     }.first { it.second.isEmpty()  }.first
 }
 
 val board = readBoard(args[0])
-println(calculateTime(solve1(board)))
-println(calculateTime(solve2(board)))
+val board1 = solve1(board)
+println(calculateTime(board1))
+println(calculateTime(solve2(board1)))
