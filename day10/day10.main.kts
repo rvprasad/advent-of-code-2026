@@ -1,5 +1,7 @@
 import java.io.File
+import java.util.PriorityQueue
 import java.util.TreeMap
+import kotlin.comparisons.compareBy
 
 typealias Node = Pair<Int, Int>
 typealias Node2Distance = Map<Node, Int>
@@ -24,7 +26,7 @@ fun readGraphs(filename: String): List<Graph> =
     }.toList()
 
 fun bfs(graph: Graph, currs: Collection<Node>, distances: Map<Node, Int>, dist: Int): Map<Node, Int> {
-    val succs = currs.flatMap { graph[it]!!.second }.filterNot { distances.containsKey(it) }
+    val succs = currs.flatMap { graph[it]!!.second }.filterNot { it in distances }
     return if (succs.isEmpty()) distances
     else
         bfs(graph, succs, succs.fold(distances) { acc, n ->
@@ -43,21 +45,26 @@ fun solver1(graph: Graph): Long {
         .toLong()
 }
 
-class CustomPriorityQueue<K> {
-    val container = TreeMap<Int, MutableList<K>>()
+class CustomPriorityQueue<K, P> (cmp: Comparator<P>) {
+    val container = TreeMap<P, MutableSet<K>>(cmp)
+    val revContainer = HashMap<K, P>()
 
-    fun offer(o: K, priority: Int, oldPriority: Int) {
-        container[oldPriority]?.let {
-            if (it.remove(o) && it.isEmpty())
+    fun offer(o: K, priority: P) {
+        revContainer.remove(o)?.let { oldPriority ->
+            val t = container[oldPriority]!!
+            if (t.remove(o) && t.isEmpty())
                 container.remove(oldPriority)
         }
-        container.getOrPut(priority) { mutableListOf() }.add(0, o)
+        container.getOrPut(priority) { mutableSetOf() }.add(o)
+        revContainer[o] = priority
     }
 
     fun poll(): K {
-        [val key, val value] = container.firstEntry()
-        return value.removeFirst().also {
-            if (value.isEmpty()) container.remove(key)
+        [val p, val elements] = container.firstEntry()
+        return elements.first().also {
+            elements.remove(it)
+            if (elements.isEmpty()) container.remove(p)
+            revContainer.remove(it)
         }
     }
 }
@@ -67,21 +74,20 @@ fun solver2(graph: Graph): Int {
         listOf(Pair(-1, 0), Pair(1, 0), Pair(0, 1), Pair(0, -1)).map { [rd, cd] ->
             node.map { old ->
                 val new = Pair(old.first + rd, old.second + cd)
-                if (graph.containsKey(new)) new else old
+                if (new in graph) new else old
             }.toSet()
         }.distinct()
 
     val shelters = graph.filter { it.value.first == 'S' }.keys
     val cell2Distance = bfs(graph, shelters, shelters.associateWith { 0 }, 1)
     val maxx = graph.count()
-    val h = { c: FatNode -> c.map { cell2Distance[it]!! }.max() }
+    val h = { c: FatNode -> c.maxOf{ cell2Distance.getValue(it) } }
     val start = graph.filter { it.value.first == '@' }.keys
-    val f = mutableMapOf(start to h(start)).withDefault { maxx }
     val g = mutableMapOf(start to 0).withDefault { maxx }
-    val open = CustomPriorityQueue<FatNode>()
+    val open = CustomPriorityQueue<FatNode, Pair<Int, Int>>(compareBy ({ it.first }, {it.second}))
     var curr: FatNode
 
-    open.offer(start, f[start]!!, 0)
+    open.offer(start, Pair(h(start), h(start)))
     do {
         curr = open.poll()
         val gOfCurr = g[curr]!!
@@ -89,13 +95,12 @@ fun solver2(graph: Graph): Int {
         neighborsOf(curr).filter { newGOfS < g.getValue(it) && it != curr }
             .forEach { s ->
                 val newFOfS = newGOfS + h(s)
-                open.offer(s, newFOfS, f.getValue(s))
-                f[s] = newFOfS
+                open.offer(s, Pair(newFOfS, h(s)))
                 g[s] = newGOfS
             }
     } while (curr != shelters)
 
-    return g[curr]!!
+    return g.getValue(curr)
 }
 
 val graphs = readGraphs(args[0])

@@ -62,7 +62,7 @@ fun nonConflictingNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Di
         Direction.R to setOf(Tile.Obstacle, Tile.Pipe, Tile.F, Tile.L) + dot,
         Direction.U to setOf(Tile.Obstacle, Tile.Dash, Tile.J, Tile.L) + dot,
         Direction.D to setOf(Tile.Obstacle, Tile.Dash, Tile.F, Tile.Seven) + dot
-    ).filter { [k, v] -> v.contains(neighbors[k]) }.keys.toSet()
+    ).filter { [k, v] -> neighbors[k] in v }.keys.toSet()
 }
 
 fun connectableNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Direction> {
@@ -72,7 +72,7 @@ fun connectableNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Direc
         Direction.R to setOf(Tile.Dash, Tile.Seven, Tile.J) + dot,
         Direction.U to setOf(Tile.Pipe, Tile.Seven, Tile.F) + dot,
         Direction.D to setOf(Tile.Pipe, Tile.L, Tile.J) + dot
-    ).filter { [k, v] -> v.contains(neighbors[k]) }.keys.toSet()
+    ).filter { [k, v] -> neighbors[k] in v }.keys.toSet()
 }
 
 fun fillingsForPart1(board: Board, cell: Cell): Pair<Cell, Tile>? {
@@ -161,7 +161,7 @@ fun calculatesTracesIn(board: Board): Traces =
     board.filter { isEndCell(board, it.key, it.value) }
         .keys
         .fold(emptyMap<Cell, Cell>()) { acc, cell ->
-            if (acc.containsKey(cell)) acc
+            if (cell in acc) acc
             else {
                 val end = findTraceEnd(board, cell)
                 acc + mapOf(cell to end, end to cell)
