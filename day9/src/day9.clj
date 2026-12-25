@@ -51,9 +51,13 @@
         block (non-conflicting-neighbors-of n true)
         conn (connectable-neighbors-of n true)]
     (if (= 2 (count block))
-      [pos ({#{:l :r} \| #{:u :d} \- #{:l :u} \F #{:r :u} \7 #{:l :d} \L #{:r :d} \J} block)]
+      [pos ({#{:l :r} \| #{:u :d} \- #{:l :u} \F #{:r :u} \7 #{:l :d}
+             \L #{:r :d} \J}
+            block)]
       (if (= 2 (count conn))
-        [pos ({#{:u :d} \| #{:l :r} \- #{:r :d} \F #{:l :d} \7 #{:r :u} \L #{:l :u} \J} conn)]
+        [pos ({#{:u :d} \| #{:l :r} \- #{:r :d} \F #{:l :d} \7 #{:r :u}
+               \L #{:l :u} \J}
+              conn)]
         nil))))
 
 (defn- solve1 [board]
@@ -80,7 +84,8 @@
         (helper #{:l :u} #{:r :d}) (conj [cell \J])))))
 
 (defn- connected-cells-of [board [r c :as cell]]
-  (let [neighbors (connectable-neighbors-of (neighboring-tiles-of board cell) true)]
+  (let [neighbors (connectable-neighbors-of (neighboring-tiles-of board cell)
+                                            true)]
     (cond-> []
       (contains? neighbors :u) (conj [(dec r) c])
       (contains? neighbors :d) (conj [(inc r) c])
@@ -95,18 +100,20 @@
         curr))))
 
 (defn- is-end-cell? [board [cell e]]
-  (let [dirs ({\| #{:u :d} \- #{:l :r} \F #{:d :r} \7 #{:d :l} \J #{:u :l} \L #{:u :r}} e)
+  (let [dirs ({\| #{:u :d} \- #{:l :r} \F #{:d :r} \7 #{:d :l} \J #{:u :l}
+               \L #{:u :r}} e)
         n (neighboring-tiles-of board cell)]
     (and (not= e \#) (not (is-free? e)) (some #(is-free? (n %)) dirs))))
 
 (defn- calculate-traces-in [board]
-  (reduce (fn [acc [cell _]]
-            (if (contains? acc cell)
-              acc
-              (let [end-cell (find-trace-end board cell)]
-                (assoc acc cell end-cell end-cell cell))))
-          {}
-          (filter #(is-end-cell? board %) board)))
+  (persistent!
+   (reduce (fn [acc [cell _]]
+             (if (contains? acc cell)
+               acc
+               (let [end-cell (find-trace-end board cell)]
+                 (assoc! acc cell end-cell end-cell cell))))
+           (transient {})
+           (filter #(is-end-cell? board %) board))))
 
 (defn- creates-cycle? [[nxt _] board traces]
   (let [[n1 n2] (connected-cells-of board nxt)]
@@ -114,7 +121,8 @@
 
 (defn- extend-board [board traces curr]
   (if-some [fillings (seq (fillings-for-part2 board curr))]
-    (let [cycle-group (group-by #(creates-cycle? % (conj board %) traces) fillings)
+    (let [cycle-group (group-by #(creates-cycle? % (conj board %) traces)
+                                fillings)
           cycles (cycle-group true)]
       (if (and (seq cycles)
                (= 2 (count traces))
@@ -143,8 +151,7 @@
 (defn- solve2 [board]
   (let [width (inc (apply max (map first (keys board))))]
     (->> (for [r (range width) c (range width)] [r c])
-         (reduce (fn [acc cell] 
-                   (mapcat (fn [[b t]] (extend-board b t cell)) acc))
+         (reduce #(mapcat (fn [[b t]] (extend-board b t %2)) %1)
                  [[board (calculate-traces-in board)]])
          (filter #(empty? (second %)))
          ffirst)))

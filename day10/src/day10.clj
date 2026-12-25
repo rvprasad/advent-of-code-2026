@@ -46,45 +46,45 @@
                    state)))
        distinct))
 
-(defn- priority-q-get [pq]
-  (let [[p elements] (first pq)
-        e (first elements)]
-    (if (<= (count elements) 1)
-      [e (dissoc pq p)]
-      [e (assoc pq p (disj elements e))])))
+(defn- priority-q-add [[p-map e-map] e p]
+  (let [p-map'  (if-some [old-p (e-map e)]
+                  (let [elements (disj (p-map old-p) e)]
+                    (if (empty? elements)
+                      (dissoc p-map old-p)
+                      (assoc p-map old-p elements)))
+                  p-map)]
+    [(assoc p-map' p (conj (p-map' p #{}) e)) (assoc e-map e p)]))
 
-(defn- priority-q-add [pq e p old-p]
-  (let [pq1 (assoc pq p (conj (pq p #{}) e))]
-    (if (contains? pq1 old-p)
-      (assoc pq1 old-p (disj (pq1 old-p) e))
-      pq1)))
+(defn- priority-q-get [[p-map e-map]]
+  (let [[p elements] (first p-map)
+        e (first elements)
+        elements' (disj elements e)
+        p-map' (if (empty? elements') (dissoc p-map p) (assoc p-map p elements'))]
+    [e [p-map' (dissoc e-map e)]]))
 
-(defn- update-g-and-f [curr succs open g f h maxx]
-  (let [new-g-s (inc (g curr))
-        affected (filter #(< new-g-s (g % maxx)) succs)]
-    (if (empty? affected)
-      [g f open]
-      (let [new-f (apply assoc f (interleave affected
-                                             (map #(+ new-g-s (h %)) affected)))]
-        [(apply assoc g (interleave affected (repeat new-g-s)))
-         new-f
-         (reduce #(priority-q-add %1 %2 (new-f %2) (f %2)) open affected)]))))
+(defn- update-g [curr succs open g h maxx]
+  (let [new-g-s (inc (g curr maxx))]
+    (->> succs
+         (filter #(< new-g-s (g % maxx)))
+         (reduce (fn [[g' open'] s]
+                   [(assoc g' s new-g-s)
+                    (priority-q-add open' s [(+ new-g-s (h s)) (h s)])])
+                 [g open]))))
 
 (defn- solver2 [grid]
   (let [shelters (vec (sort (filter #(= \S (grid %)) (keys grid))))
-        cell-2-distance (bfs grid 
-                             shelters 
-                             (into {} (zipmap shelters (repeat 0))) 1)
+        cell-2-distance (bfs grid shelters (zipmap shelters (repeat 0)) 1)
         maxx (count grid)
         h (fn [c] (apply max (map cell-2-distance c)))
-        start (vec (sort (find-cells \@ grid)))]
-    (loop [open1 (sorted-map (h start) #{start}) g {start 0} f {start (h start)}]
+        start (vec (sort (find-cells \@ grid)))
+        pq [(sorted-map-by (fn [[a b] [c d]] (if (= a c) (- b d) (- a c)))) {}]]
+    (loop [open1 (priority-q-add pq start [(h start) (h start)]) g {start 0}]
       (let [[curr open2] (priority-q-get open1)
             succs (neighbors-of2 curr grid)
-            [new-g new-f open3] (update-g-and-f curr succs open2 g f h maxx)]
+            [new-g open3] (update-g curr succs open2 g h maxx)]
         (if (= curr shelters)
           (g curr)
-          (recur open3 new-g new-f))))))
+          (recur open3 new-g))))))
 
 (defn -main [filename]
   (let [grids (read-grids filename)
