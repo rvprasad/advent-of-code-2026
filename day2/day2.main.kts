@@ -2,10 +2,7 @@ import java.io.File
 
 fun readProgram(filename: String) = File(filename).readText().trim()
 
-fun rotate(
-    l: List<Char>,
-    i: Int,
-) = l.subList(i, l.size) + l.subList(0, i)
+fun rotate(l: List<Char>, i: Int) = l.subList(i, l.size) + l.subList(0, i)
 
 fun solve1(program: String): Int {
     val insts = "oygbvr".toList()

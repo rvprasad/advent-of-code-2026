@@ -6,7 +6,7 @@ import kotlinx.collections.immutable.*
 typealias Cell = Pair<Int, Int>
 typealias Board = PersistentMap<Cell, Tile>
 typealias Neighbors = Map<Direction, Tile>
-typealias Traces = Map<Cell, Cell>
+typealias Traces = PersistentMap<Cell, Cell>
 
 enum class Tile(val c: Char, val time: Int) {
     Pipe('|', 2),
@@ -62,7 +62,7 @@ fun nonConflictingNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Di
         Direction.R to setOf(Tile.Obstacle, Tile.Pipe, Tile.F, Tile.L) + dot,
         Direction.U to setOf(Tile.Obstacle, Tile.Dash, Tile.J, Tile.L) + dot,
         Direction.D to setOf(Tile.Obstacle, Tile.Dash, Tile.F, Tile.Seven) + dot
-    ).filter { [k, v] -> v.contains(neighbors[k]) }.keys.toSet()
+    ).filter { [k, v] -> neighbors[k] in v }.keys.toSet()
 }
 
 fun connectableNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Direction> {
@@ -72,7 +72,7 @@ fun connectableNeighborsOf(neighbors: Neighbors, onlyFilled: Boolean): Set<Direc
         Direction.R to setOf(Tile.Dash, Tile.Seven, Tile.J) + dot,
         Direction.U to setOf(Tile.Pipe, Tile.Seven, Tile.F) + dot,
         Direction.D to setOf(Tile.Pipe, Tile.L, Tile.J) + dot
-    ).filter { [k, v] -> v.contains(neighbors[k]) }.keys.toSet()
+    ).filter { [k, v] -> neighbors[k] in v }.keys.toSet()
 }
 
 fun fillingsForPart1(board: Board, cell: Cell): Pair<Cell, Tile>? {
@@ -120,7 +120,7 @@ fun solve1(board: Board): Board =
         .toMap()
         .let { if (it.isEmpty()) board else solve1(board + it) }
 
-fun isEndCell(board: Board, cell: Cell, e:Tile): Boolean {
+fun isEndCell(board: Board, cell: Cell, e: Tile): Boolean {
     val dirs = when (e) {
         Tile.Pipe -> arrayOf(Direction.U, Direction.D)
         Tile.Dash -> arrayOf(Direction.L, Direction.R)
@@ -161,29 +161,28 @@ fun calculatesTracesIn(board: Board): Traces =
     board.filter { isEndCell(board, it.key, it.value) }
         .keys
         .fold(emptyMap<Cell, Cell>()) { acc, cell ->
-            if (acc.containsKey(cell)) acc
+            if (cell in acc) acc
             else {
                 val end = findTraceEnd(board, cell)
                 acc + mapOf(cell to end, end to cell)
             }
-        }.toMap()
+        }.toPersistentMap()
 
-fun fillingsForPart2(board: Board, cell: Cell) =
-    if (isFree(board[cell]!!)) {
-        val n = neighboringTilesOf(board, cell)
-        val connecting = connectableNeighborsOf(n, false)
-        val nonConflicting = nonConflictingNeighborsOf(n, false)
-        mapOf(
-            Tile.Pipe to Pair(setOf(Direction.U, Direction.D), setOf(Direction.L, Direction.R)),
-            Tile.Dash to Pair(setOf(Direction.L, Direction.R), setOf(Direction.U, Direction.D)),
-            Tile.F to Pair(setOf(Direction.R, Direction.D), setOf(Direction.L, Direction.U)),
-            Tile.Seven to Pair(setOf(Direction.L, Direction.D), setOf(Direction.R, Direction.U)),
-            Tile.L to Pair(setOf(Direction.R, Direction.U), setOf(Direction.L, Direction.D)),
-            Tile.J to Pair(setOf(Direction.L, Direction.U), setOf(Direction.R, Direction.D)),
-        ).filterValues { [co, nc] ->
-            connecting.containsAll(co) && nonConflicting.containsAll(nc)
-        }.keys.map { Pair(cell, it) }
-    } else null
+fun fillingsForPart2(board: Board, cell: Cell): List<Pair<Cell, Tile>> {
+    val n = neighboringTilesOf(board, cell)
+    val connecting = connectableNeighborsOf(n, false)
+    val nonConflicting = nonConflictingNeighborsOf(n, false)
+    return mapOf(
+        Tile.Pipe to Pair(setOf(Direction.U, Direction.D), setOf(Direction.L, Direction.R)),
+        Tile.Dash to Pair(setOf(Direction.L, Direction.R), setOf(Direction.U, Direction.D)),
+        Tile.F to Pair(setOf(Direction.R, Direction.D), setOf(Direction.L, Direction.U)),
+        Tile.Seven to Pair(setOf(Direction.L, Direction.D), setOf(Direction.R, Direction.U)),
+        Tile.L to Pair(setOf(Direction.R, Direction.U), setOf(Direction.L, Direction.D)),
+        Tile.J to Pair(setOf(Direction.L, Direction.U), setOf(Direction.R, Direction.D)),
+    ).filterValues { [co, nc] ->
+        connecting.containsAll(co) && nonConflicting.containsAll(nc)
+    }.keys.map { Pair(cell, it) }
+}
 
 fun createsCycle(cell: Cell, board: Board, traces: Traces) =
     with(connectedCellsOf(board, cell)) {
@@ -191,38 +190,43 @@ fun createsCycle(cell: Cell, board: Board, traces: Traces) =
     }
 
 fun extendBoardAt(board: Board, traces: Traces, cell: Cell): List<Pair<Board, Traces>> {
-    return fillingsForPart2(board, cell)?.let { fillings ->
-        val cycleGroup = fillings.groupBy { createsCycle(it.first, board + it, traces) }
-        val cycles = cycleGroup[true]
-        if (cycles != null && traces.count() == 2 && board.values.count(::isFree) == 1) {
-            listOf(Pair(board + cycles.first(), emptyMap()))
-        } else {
-            cycleGroup[false]
-                ?.mapNotNull { [c, _] ->
-                    val connected = connectedCellsOf(board, c)
-                    when (connected.count()) {
-                        2 -> {
-                            val n1 = connected[0]
-                            val n2 = connected[1]
-                            val n1End = traces.getValue(n1)
-                            val n2End = traces.getValue(n2)
-                            traces - n1 - n2 + mapOf(n1End to n2End, n2End to n1End)
-                        }
+    if (!isFree(board[cell]!!))
+        return listOf(Pair(board, traces))
 
-                        1 -> {
-                            val n = connected[0]
-                            val nEnd = traces.getValue(n)
-                            traces - n + mapOf(nEnd to c, c to nEnd)
-                        }
+    val fillings = fillingsForPart2(board, cell)
+    if (fillings.isEmpty())
+        return emptyList()
 
-                        0 -> traces + Pair(cell, cell)
-                        else -> null
-                    }
+    val cycleGroup = fillings.groupBy { createsCycle(it.first, board + it, traces) }
+    val cycles = cycleGroup[true]
+    if (cycles != null && traces.count() == 2 && board.values.count(::isFree) == 1)
+        return listOf(Pair(board + cycles.first(), emptyMap<Cell, Cell>().toPersistentMap()))
+
+    return cycleGroup[false]
+        ?.mapNotNull { [c, _] ->
+            val connected = connectedCellsOf(board, c)
+            when (connected.count()) {
+                2 -> {
+                    val n1 = connected[0]
+                    val n2 = connected[1]
+                    val n1End = traces.getValue(n1)
+                    val n2End = traces.getValue(n2)
+                    traces - n1 - n2 + mapOf(n1End to n2End, n2End to n1End)
                 }
-                ?.zip(fillings)
-                ?.map { [t, f] -> Pair(board + f, t) }
+
+                1 -> {
+                    val n = connected[0]
+                    val nEnd = traces.getValue(n)
+                    traces - n + mapOf(nEnd to c, c to nEnd)
+                }
+
+                0 -> traces + Pair(cell, cell)
+                else -> null
+            }
         }
-    } ?: if (isFree(board[cell]!!)) emptyList() else listOf(Pair(board, traces))
+        ?.zip(fillings)
+        ?.map { [t, f] -> Pair(board + f, t) }
+        ?: emptyList()
 }
 
 fun solve2(board: Board): Board {
@@ -231,7 +235,7 @@ fun solve2(board: Board): Board {
         (0..width).map { c -> Cell(r, c) }
     }.fold(listOf(Pair(board, calculatesTracesIn(board1)))) { acc, cell ->
         acc.flatMap { [b, t] -> extendBoardAt(b, t, cell) }
-    }.first { it.second.isEmpty()  }.first
+    }.first { it.second.isEmpty() }.first
 }
 
 val board = readBoard(args[0])

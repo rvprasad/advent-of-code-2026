@@ -26,9 +26,9 @@ fun pathsIn(grid: List<String>): Paths {
         var dist = 1L
         val door2Dist = mutableMapOf<Cell, Long>()
         while (currs.isNotEmpty()) {
-            currs = currs.flatMap(::emptyNeighbors).filterNot { visited.contains(it) }
+            currs = currs.flatMap(::emptyNeighbors).filterNot { it in visited }
             visited.addAll(currs)
-            currs.filter { doors.contains(it) }.forEach { door2Dist[it] = dist }
+            currs.filter { it in doors }.forEach { door2Dist[it] = dist }
             dist += 1
         }
         return door2Dist.toMap()
@@ -90,11 +90,10 @@ fun extendedPathsFrom(src: Cell, paths: Paths): Map<Cell, Long> {
     val visited = mutableSetOf(src)
     while (currs.isNotEmpty()) {
         [val n, val l] = currs.removeFirst()
-        if (!visited.contains(n)) {
-            val succs = extendPathFrom(n, l)
-            currs.addAll(succs)
+        if (n !in visited) {
             visited.add(n)
-            if (succs.isEmpty()) trgs[n] = l
+            val succs = extendPathFrom(n, l)
+            if (succs.isEmpty()) trgs[n] = l else currs.addAll(succs)
         }
     }
     return trgs.toMap()
@@ -102,7 +101,7 @@ fun extendedPathsFrom(src: Cell, paths: Paths): Map<Cell, Long> {
 
 fun combinePaths(pathsMatrix: List<List<Paths>>, width: Int): Paths {
     val edge = setOf(0, width - 1)
-    fun isOnEdge(c: Cell) = edge.contains(c.first) || edge.contains(c.second)
+    fun isOnEdge(c: Cell) = c.first in edge || c.second in edge
 
     val paths = pathsMatrix.flatten().reduce { a, b -> a + b }
     return paths.filterKeys(::isOnEdge)
@@ -116,7 +115,7 @@ fun doExpansion(name: Char, numRecs: Int, rooms: Map<Char, Room>): Paths {
 
     fun helper(name: Char, numRecs: Int): Paths {
         val pair = Pair(name, numRecs)
-        if (memory.containsKey(pair)) return memory[pair]!!
+        if (pair in memory) return memory[pair]!!
 
         val room = rooms[name]!!
         val recMode = room.recursive

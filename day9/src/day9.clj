@@ -1,6 +1,6 @@
 (ns day9
   (:require
-   [clojure.set :as set]
+   [medley.core :as medley]
    [clojure.string :as str]))
 
 (defn- read-board [f]
@@ -13,115 +13,112 @@
 
 (defn- is-free? [x] (= x \.))
 
-(defn- calculate-time [board]
-  (let [m {\| 2 \- 3 \F 5 \7 7 \L 11 \J 13}]
-    (->> board
-         (filter #(m (second %)))
-         (mapv (fn [[[r c] e]] (* (+ 1 r (* c 1000)) (m e))))
-         (reduce +))))
+(def ^:private tile-2-cost {\| 2 \- 3 \F 5 \7 7 \L 11 \J 13})
 
-(defn- neighboring-tiles-of [board [r c]]
-  {:u (board [(dec r) c] \#)
-   :d (board [(inc r) c] \#)
-   :l (board [r (dec c)] \#)
-   :r (board [r (inc c)] \#)})
+(defn- calculate-time [board]
+  (->> board
+       (mapv (fn [[[r c] e]] (* (+ 1 r (* c 1000)) (tile-2-cost e 0))))
+       (reduce +)))
+
+(defn- neighbors-of [[r c]]
+  {:u [(dec r) c] :d [(inc r) c] :l [r (dec c)] :r [r (inc c)]})
+
+(defn- neighboring-tiles-of [board pos]
+  (medley/map-vals #(board % \#) (neighbors-of pos)))
 
 (defn- is-fillable? [board pos]
   (and (is-free? (board pos))
-       (seq (remove is-free? (vals (neighboring-tiles-of board pos))))))
+       (seq (remove is-free? (neighboring-tiles-of board pos)))))
 
-(defn- non-conflicting-neighbors-of [n only-filled]
-  (let [e (if only-filled nil \.)]
-    (cond-> #{}
-      (str/index-of (str "#|7J" e) (n :l)) (conj :l)
-      (str/index-of (str "#|FL" e) (n :r)) (conj :r)
-      (str/index-of (str "#-JL" e) (n :u)) (conj :u)
-      (str/index-of (str "#-F7" e) (n :d)) (conj :d))))
+(def ^:private dir-map
+  {:l {:non-conflicting (set "#|7J") :connecting (set "-FL")}
+   :r {:non-conflicting (set "#|FL") :connecting (set "-7J")}
+   :u {:non-conflicting (set "#-JL") :connecting (set "|7F")}
+   :d {:non-conflicting (set "#-7F") :connecting (set "|JL")}})
 
-(defn- connectable-neighbors-of [n only-filled]
-  (let [e (if only-filled nil \.)]
-    (cond-> #{}
-      (str/index-of (str "-LF" e) (n :l)) (conj :l)
-      (str/index-of (str "-7J" e) (n :r)) (conj :r)
-      (str/index-of (str "|7F" e) (n :u)) (conj :u)
-      (str/index-of (str "|LJ" e) (n :d)) (conj :d))))
+(def ^:private tile-map
+  {\| {:non-conflicting [:l :r] :connecting [:u :d]}
+   \- {:non-conflicting [:u :d] :connecting [:l :r]}
+   \F {:non-conflicting [:l :u] :connecting [:r :d]}
+   \L {:non-conflicting [:l :d] :connecting [:r :u]}
+   \7 {:non-conflicting [:r :u] :connecting [:l :d]}
+   \J {:non-conflicting [:r :d] :connecting [:l :u]}})
 
-(defn- fillings-for-part1 [board pos]
-  (let [n (neighboring-tiles-of board pos)
-        block (non-conflicting-neighbors-of n true)
-        conn (connectable-neighbors-of n true)]
-    (if (= 2 (count block))
-      [pos ({#{:l :r} \| #{:u :d} \- #{:l :u} \F #{:r :u} \7 #{:l :d} \L #{:r :d} \J} block)]
-      (if (= 2 (count conn))
-        [pos ({#{:u :d} \| #{:l :r} \- #{:r :d} \F #{:l :d} \7 #{:r :u} \L #{:l :u} \J} conn)]
-        nil))))
+(defn- fillings-for-part1 [board cell]
+  (let [n (neighboring-tiles-of board cell)
+        h (fn [k m] (every? #((get-in dir-map [% k]) (n %)) (m k)))]
+    (->> tile-map
+         (medley/filter-vals #(or (h :non-conflicting %) (h :connecting %)))
+         (map #(vector cell (first %))))))
 
 (defn- solve1 [board]
-  (let [fillings (->> (keys board)
-                      (filter #(is-fillable? board %))
-                      (map #(fillings-for-part1 board %))
-                      (filter some?)
-                      (into {}))]
-    (if (empty? fillings) board (solve1 (merge board fillings)))))
+  (loop [fillable (keys board) board board]
+    (let [fillings (->> fillable
+                        (filter #(is-fillable? board %))
+                        (mapcat #(fillings-for-part1 board %))
+                        (remove empty?)
+                        (into {}))]
+      (if (empty? fillings)
+        board
+        (recur (remove #(contains? fillings %) fillable)
+               (merge board fillings))))))
 
 (defn- fillings-for-part2 [board cell]
-  (when (is-free? (board cell))
-    (let [n (neighboring-tiles-of board cell)
-          connecting (connectable-neighbors-of n false)
-          non-conflicting (non-conflicting-neighbors-of n false)
-          helper #(and (set/superset? connecting %1)
-                       (set/superset? non-conflicting %2))]
-      (cond-> '()
-        (helper #{:u :d} #{:l :r}) (conj [cell \|])
-        (helper #{:l :r} #{:u :d}) (conj [cell \-])
-        (helper #{:r :d} #{:l :u}) (conj [cell \F])
-        (helper #{:l :d} #{:r :u}) (conj [cell \7])
-        (helper #{:r :u} #{:l :d}) (conj [cell \L])
-        (helper #{:l :u} #{:r :d}) (conj [cell \J])))))
+  (let [n (neighboring-tiles-of board cell)
+        h (fn [k m] (every? #(or (= \. (n %))
+                                 ((get-in dir-map [% k]) (n %))) (m k)))]
+    (->> tile-map
+         (medley/filter-vals #(and (h :non-conflicting %) (h :connecting %)))
+         (map #(vector cell (first %))))))
 
-(defn- connected-cells-of [board [r c :as cell]]
-  (let [neighbors (connectable-neighbors-of (neighboring-tiles-of board cell) true)]
-    (cond-> []
-      (contains? neighbors :u) (conj [(dec r) c])
-      (contains? neighbors :d) (conj [(inc r) c])
-      (contains? neighbors :l) (conj [r (dec c)])
-      (contains? neighbors :r) (conj [r (inc c)]))))
+(defn- connected-cells-of [board cell]
+  (let [n (neighboring-tiles-of board cell)]
+    (->> dir-map
+         (medley/filter-kv (fn [k v] ((v :connecting) (n k))))
+         keys
+         (select-keys (neighbors-of cell))
+         vals)))
 
 (defn- find-trace-end [board cell]
   (loop [curr cell prev nil]
-    (let [xs (set (connected-cells-of board curr))]
-      (if-some [nxt (first (disj xs curr prev))]
+    (let [xs (connected-cells-of board curr)]
+      (if-some [nxt (first (filter #(not= prev %) xs))]
         (recur nxt curr)
         curr))))
 
 (defn- is-end-cell? [board [cell e]]
-  (let [dirs ({\| #{:u :d} \- #{:l :r} \F #{:d :r} \7 #{:d :l} \J #{:u :l} \L #{:u :r}} e)
-        n (neighboring-tiles-of board cell)]
-    (and (not= e \#) (not (is-free? e)) (some #(is-free? (n %)) dirs))))
+  (let [n (neighboring-tiles-of board cell)]
+    (and (contains? tile-map e)
+         (some #(is-free? (n %)) (get-in tile-map [e :connecting])))))
 
 (defn- calculate-traces-in [board]
-  (reduce (fn [acc [cell _]]
+  (reduce (fn [acc cell]
             (if (contains? acc cell)
               acc
               (let [end-cell (find-trace-end board cell)]
                 (assoc acc cell end-cell end-cell cell))))
           {}
-          (filter #(is-end-cell? board %) board)))
+          (map first (filter #(is-end-cell? board %) board))))
 
-(defn- creates-cycle? [[nxt _] board traces]
+(defn- creates-cycle? [nxt board traces]
   (let [[n1 n2] (connected-cells-of board nxt)]
     (and (some? n1) (some? n2) (= (traces n1) n2))))
 
 (defn- extend-board [board traces curr]
-  (if-some [fillings (seq (fillings-for-part2 board curr))]
-    (let [cycle-group (group-by #(creates-cycle? % (conj board %) traces) fillings)
-          cycles (cycle-group true)]
+  (if (not (is-free? (board curr)))
+    [[board traces]]
+    (let [fillings (fillings-for-part2 board curr)
+          cycles-group (group-by
+                        #(creates-cycle? (first %) (conj board %) traces)
+                        fillings)
+          cycles (cycles-group true)]
       (if (and (seq cycles)
                (= 2 (count traces))
                (= 1 (count (filter is-free? (vals board)))))
         [[(conj board (first cycles)) nil]]
-        (->> (cycle-group false)
-             (map (fn [[c _]]
+        (->> (cycles-group false)
+             (map first)
+             (map (fn [c]
                     (let [connected (connected-cells-of board c)]
                       (case (count connected)
                         2 (let [[n1 n2] connected
@@ -137,14 +134,12 @@
                                 (assoc n-end c c n-end)))
                         0 (assoc traces curr curr)))))
              (zipmap fillings)
-             (map (fn [[f t]] [(conj board f) t])))))
-    (if (is-free? (board curr)) [] [[board traces]])))
+             (map (fn [[f t]] [(conj board f) t])))))))
 
 (defn- solve2 [board]
   (let [width (inc (apply max (map first (keys board))))]
     (->> (for [r (range width) c (range width)] [r c])
-         (reduce (fn [acc cell] 
-                   (mapcat (fn [[b t]] (extend-board b t cell)) acc))
+         (reduce #(mapcat (fn [[b t]] (extend-board b t %2)) %1)
                  [[board (calculate-traces-in board)]])
          (filter #(empty? (second %)))
          ffirst)))

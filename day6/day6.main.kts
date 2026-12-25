@@ -27,9 +27,9 @@ fun findAnEdge(grid: Grid): List<String> {
         val n =
             grid
                 .getValue(m)
-                .first { !nextSeen.contains(it) && grid.getValue(it).count() <= 3 }
+                .first { it !in nextSeen && grid.getValue(it).count() <= 3 }
         val extendedEdge = edge + n
-        return if (corners.contains(n)) extendedEdge else helper(extendedEdge, nextSeen)
+        return if (n in corners) extendedEdge else helper(extendedEdge, nextSeen)
     }
     return helper(listOf(corners.first()), emptySet())
 }
@@ -51,7 +51,7 @@ fun getCoordinateMap(grid: Grid): CoordinateMap {
         val nextEdge =
             edge.mapNotNull { n ->
                 grid.getValue(n).firstNotNullOfOrNull {
-                    if (nextSeen.contains(it)) null else it
+                    if (it in nextSeen) null else it
                 }
             }
         return if (nextEdge.isEmpty()) nextCoords else helper(nextEdge, nextCoords, row + 1, nextSeen)

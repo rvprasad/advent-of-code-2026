@@ -1,0 +1,5 @@
+{:deps {dev.weavejester/medley {:mvn/version "1.10.0"}
+        com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.4.0"}}
+ :aliases
+ {:attach {:jvm-opts ["-Djdk.attach.allowAttachSelf"
+                      "-Dclojure.compiler.disable-locals-clearing=true"]}}}
